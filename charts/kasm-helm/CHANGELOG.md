@@ -49,6 +49,7 @@ See [Migrating to connection-proxy](./README.md#migrating-to-connection-proxy) f
 
 ### Changed
 
+- ClickHouse no longer caps itself at half of its memory (`max_server_memory_usage_to_ram_ratio` 0.5). It uses ClickHouse's default ratio of 0.9 of the pod's memory limit, which `deploymentSize` or `components.clickhouse.resources` sets; lower that limit to give ClickHouse less memory.
 - nginx access records (Kasm Proxy and Connection Proxy) are timestamped from `$msec` to the millisecond instead of the whole second, so they sort after the request's own span.
 - nginx access logs (Kasm Proxy and Connection Proxy) record the requested path without its query string, log a non-empty query as `[redacted]`, and redact the referer's query, because component and session tokens travel in query strings.
 - The nginx sidecar collector redacts the query of the `request`, `upstream` and `referrer` fields in nginx error-log lines before forwarding them. nginx's own stderr copy of the error log is unchanged.

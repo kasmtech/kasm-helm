@@ -27,7 +27,6 @@ data:
             <level>warning</level>
             <console>1</console>
         </logger>
-        <max_server_memory_usage_to_ram_ratio>0.5</max_server_memory_usage_to_ram_ratio>
     {{- if $ch.tls }}
         <!--
             TLS interfaces. Published on 8443 (HTTPS)/9440 (native TLS) using the same
