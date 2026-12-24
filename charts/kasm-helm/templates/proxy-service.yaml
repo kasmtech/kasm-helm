@@ -8,7 +8,11 @@ Deploy the Kasm Proxy service
 apiVersion: v1
 kind: Service
 metadata:
-  {{- include "kasm.metadata" (dict "context" $ "component" "proxy" "resource" "service" "zone" $zone.name "include" "all") | indent 2 }}
+  {{- $metadataArgs := dict "context" $ "component" "proxy" "resource" "service" "zone" $zone.name "include" "all" }}
+  {{- if $.Values.serviceCa.enabled }}
+    {{- $_ := set $metadataArgs "extraAnnotations" (dict "service.beta.openshift.io/serving-cert-secret-name" (include "kasm.proxyServiceCaSecretName" (dict "context" $ "zone" $zone.name))) }}
+  {{- end }}
+  {{- include "kasm.metadata" $metadataArgs | indent 2 }}
 spec:
   type: ClusterIP
   selector:

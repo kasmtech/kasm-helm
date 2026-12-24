@@ -116,7 +116,7 @@ spec:
       volumes:
         - name: kasm-proxy-cert
           secret:
-            secretName: {{ $.Values.certificate.secretName | default (include "kasm.name" (list $ "cert-manager" "secret")) }}
+            secretName: {{ if $.Values.serviceCa.enabled }}{{ include "kasm.proxyServiceCaSecretName" (dict "context" $ "zone" $zone.name) }}{{ else }}{{ $.Values.certificate.secretName | default (include "kasm.name" (list $ "cert-manager" "secret")) }}{{ end }}
         - name: kasm-proxy-shared-config
           configMap:
             name: {{ include "kasm.name" (list $ "nginx-shared") }}

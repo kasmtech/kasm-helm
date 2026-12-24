@@ -1,0 +1,155 @@
+---
+# yamllint disable rule:line-length
+suite: OpenShift trust and service CA
+templates:
+  - templates/cabundle-configmaps.yaml
+  - templates/proxy-service.yaml
+  - templates/proxy-deployment.yaml
+  - templates/route.yaml
+tests:
+  - it: renders an empty OpenShift-injected trust ConfigMap separate from the init script
+    template: templates/cabundle-configmaps.yaml
+    set:
+      isOpenshift: true
+      trustedCaBundle.enabled: true
+      trustedCaBundle.openshiftInject: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - documentIndex: 0
+        equal:
+          path: metadata.labels["config.openshift.io/inject-trusted-cabundle"]
+          value: "true"
+      - documentIndex: 0
+        notExists:
+          path: metadata.annotations["service.beta.openshift.io/inject-cabundle"]
+      - documentIndex: 0
+        notExists:
+          path: data
+      - documentIndex: 1
+        matchRegex:
+          path: data["init-ca-trust.sh"]
+          pattern: 'Waiting up to \$\{wait_seconds\}s for OpenShift to inject'
+      - documentIndex: 1
+        matchRegex:
+          path: data["init-ca-trust.sh"]
+          pattern: 'was not injected within \$\{wait_seconds\}s'
+
+  - it: wires ca-bundle.crt into the existing trusted CA init path
+    template: templates/proxy-deployment.yaml
+    set:
+      isOpenshift: true
+      trustedCaBundle.enabled: true
+      trustedCaBundle.openshiftInject: true
+    asserts:
+      - exists:
+          path: spec.template.spec.initContainers[?(@.name=="trusted-ca-init")]
+      - equal:
+          path: spec.template.spec.volumes[?(@.name=="usr-local-share")].configMap.items[0].key
+          value: ca-bundle.crt
+      - equal:
+          path: spec.template.spec.volumes[?(@.name=="usr-local-share")].configMap.items[0].path
+          value: ca-bundle.crt
+      - equal:
+          path: spec.template.spec.volumes[?(@.name=="usr-local-share")].configMap.optional
+          value: true
+
+  - it: rejects OpenShift trust injection outside OpenShift
+    template: templates/cabundle-configmaps.yaml
+    set:
+      trustedCaBundle.enabled: true
+      trustedCaBundle.openshiftInject: true
+    asserts:
+      - failedTemplate:
+          errorMessage: trustedCaBundle.openshiftInject requires isOpenshift=true
+
+  - it: rejects service CA outside OpenShift
+    template: templates/cabundle-configmaps.yaml
+    set:
+      serviceCa.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: serviceCa.enabled requires isOpenshift=true
+
+  - it: renders a separate service CA bundle ConfigMap without the trusted bundle label
+    template: templates/cabundle-configmaps.yaml
+    set:
+      isOpenshift: true
+      serviceCa.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.annotations["service.beta.openshift.io/inject-cabundle"]
+          value: "true"
+      - notExists:
+          path: metadata.labels["config.openshift.io/inject-trusted-cabundle"]
+      - notExists:
+          path: data
+
+  - it: annotates every zone Service with its own serving certificate Secret
+    template: templates/proxy-service.yaml
+    values:
+      - ../../../tests/values/multizone-config.yaml
+    set:
+      isOpenshift: true
+      serviceCa.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - documentIndex: 0
+        equal:
+          path: metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"]
+          value: RELEASE-NAME-proxy-service-ca-zonea
+      - documentIndex: 1
+        equal:
+          path: metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"]
+          value: RELEASE-NAME-proxy-service-ca-zoneb
+
+  - it: mounts each zone's service CA serving certificate only in the proxy
+    template: templates/proxy-deployment.yaml
+    values:
+      - ../../../tests/values/multizone-config.yaml
+    set:
+      isOpenshift: true
+      serviceCa.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - documentIndex: 0
+        equal:
+          path: spec.template.spec.volumes[?(@.name=="kasm-proxy-cert")].secret.secretName
+          value: RELEASE-NAME-proxy-service-ca-zonea
+      - documentIndex: 1
+        equal:
+          path: spec.template.spec.volumes[?(@.name=="kasm-proxy-cert")].secret.secretName
+          value: RELEASE-NAME-proxy-service-ca-zoneb
+
+  - it: permits reencrypt without an explicit destination CA for service-ca certificates
+    template: templates/route.yaml
+    set:
+      isOpenshift: true
+      serviceCa.enabled: true
+      route.enabled: true
+      route.backendProtocol: https
+      route.tls.termination: reencrypt
+    asserts:
+      - equal:
+          path: spec.tls.termination
+          value: reencrypt
+      - equal:
+          path: spec.port.targetPort
+          value: 8443
+      - notExists:
+          path: spec.tls.destinationCACertificate
+
+  - it: rejects service CA with edge Route termination
+    template: templates/cabundle-configmaps.yaml
+    set:
+      isOpenshift: true
+      serviceCa.enabled: true
+      route.enabled: true
+      route.tls.termination: edge
+    asserts:
+      - failedTemplate:
+          errorMessage: serviceCa.enabled cannot be used with edge Route termination; use reencrypt termination with route.backendProtocol=https
