@@ -2857,7 +2857,7 @@
     },
     "proxyService": {
       "additionalProperties": false,
-      "description": "Configure the external-facing service type to use. Allowed service types: ClusterIP or LoadBalancer. The service.annotations defined here only apply to the `proxy` service (`proxy-service-external.yaml` file). If you wish to apply annotations to all services, use the annotations.service value at the bottom of this chart.  NOTE: If ingress.enabled or route.enabled set to `true` service.type MUST be set to `ClusterIP`. Also, if you wish to deploy a multi-zone Kasm (see [Deployment Zones](https://docs.kasm.com/docs/latest/guide/deployment_zones/index.html) documentation for reference), you MUST use either a Route or an Ingress and set the `proxyService.type` to `ClusterIP`.",
+      "description": "Configure the external-facing service type to use. Allowed service types: ClusterIP, LoadBalancer, or NodePort. The service.annotations defined here only apply to the `proxy` service (`proxy-service-external.yaml` file). If you wish to apply annotations to all services, use the annotations.service value at the bottom of this chart.  NOTE: If ingress.enabled or route.enabled set to `true` service.type MUST be set to `ClusterIP`. Also, if you wish to deploy a multi-zone Kasm (see [Deployment Zones](https://docs.kasm.com/docs/latest/guide/deployment_zones/index.html) documentation for reference), you MUST use either a Route or an Ingress and set the `proxyService.type` to `ClusterIP`.",
       "properties": {
         "annotations": {
           "additionalProperties": true,
@@ -2868,6 +2868,28 @@
           "additionalProperties": true,
           "title": "labels",
           "type": "object"
+        },
+        "nodePorts": {
+          "additionalProperties": false,
+          "description": "Fixed NodePorts for the proxy's HTTP and HTTPS ports when type is NodePort. Leave unset to let Kubernetes allocate each port.",
+          "title": "nodePorts",
+          "type": "object",
+          "properties": {
+            "http": {
+              "default": null,
+              "title": "http",
+              "type": ["integer", "null"],
+              "minimum": 30000,
+              "maximum": 32767
+            },
+            "https": {
+              "default": null,
+              "title": "https",
+              "type": ["integer", "null"],
+              "minimum": 30000,
+              "maximum": 32767
+            }
+          }
         },
         "type": {
           "default": "LoadBalancer",
@@ -2885,7 +2907,8 @@
       "required": [
         "type",
         "annotations",
-        "labels"
+        "labels",
+        "nodePorts"
       ]
     },
     "publicAddr": {

@@ -18,6 +18,79 @@ tests:
       - equal:
           path: spec.type
           value: LoadBalancer
+      - equal:
+          path: spec.ports
+          value:
+            - name: RELEASE-NAME-proxy-ext-svc-443
+              protocol: TCP
+              port: 443
+              targetPort: proxy-pt-https
+
+  - it: renders NodePort service with HTTP and HTTPS ports and proxy selector
+    template: templates/proxy-service-external.yaml
+    set:
+      proxyService:
+        type: NodePort
+      ingress:
+        enabled: false
+      route:
+        enabled: false
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.type
+          value: NodePort
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: proxy
+      - equal:
+          path: spec.selector["app.kubernetes.io/instance"]
+          value: RELEASE-NAME
+      - equal:
+          path: spec.selector["app.kubernetes.io/name"]
+          value: RELEASE-NAME-proxy-default
+      - equal:
+          path: spec.ports[0].port
+          value: 80
+      - equal:
+          path: spec.ports[0].targetPort
+          value: proxy-pt-http
+      - equal:
+          path: spec.ports[1].port
+          value: 443
+      - equal:
+          path: spec.ports[1].targetPort
+          value: proxy-pt-https
+
+  - it: renders fixed NodePorts when configured
+    template: templates/proxy-service-external.yaml
+    set:
+      proxyService:
+        type: NodePort
+        nodePorts:
+          http: 30080
+          https: 30443
+      ingress:
+        enabled: false
+      route:
+        enabled: false
+    asserts:
+      - equal:
+          path: spec.ports[0].nodePort
+          value: 30080
+      - equal:
+          path: spec.ports[1].nodePort
+          value: 30443
+
+  - it: does not render external service when type=ClusterIP
+    template: templates/proxy-service-external.yaml
+    set:
+      proxyService:
+        type: ClusterIP
+    asserts:
+      - hasDocuments:
+          count: 0
 
   - it: fails when ingress enabled and proxyService.type=LoadBalancer
     template: templates/proxy-service-external.yaml

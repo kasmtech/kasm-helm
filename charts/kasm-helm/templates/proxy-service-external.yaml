@@ -7,8 +7,14 @@ Deploy the Kasm Proxy service
 {{- if and (eq .Values.proxyService.type "LoadBalancer") .Values.kasmZones -}}
   {{- fail "The service.type must not be LoadBalancer when using a Multi-Zone Kasm deployment - any load balancer or Route should be provisioned using the Ingress/Route settings. Set service.type=ClusterIP or remove your kasmZones settings." -}}
 {{- end -}}
+{{- if and (or .Values.ingress.enabled .Values.route.enabled) (eq .Values.proxyService.type "NodePort") -}}
+  {{- fail "The service.type must not be NodePort when using an ingress or a route. Set service.type=ClusterIP or disable ingress and route." -}}
+{{- end -}}
+{{- if and (eq .Values.proxyService.type "NodePort") .Values.kasmZones -}}
+  {{- fail "The service.type must not be NodePort when using a Multi-Zone Kasm deployment. Set service.type=ClusterIP or remove your kasmZones settings." -}}
+{{- end -}}
 {{- $constants := (include "kasm.constants" . | fromYaml) -}}
-{{- if eq .Values.proxyService.type "LoadBalancer" -}}
+{{- if or (eq .Values.proxyService.type "LoadBalancer") (eq .Values.proxyService.type "NodePort") -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -18,8 +24,22 @@ spec:
   selector:
     {{- include "kasm.metadata" (dict "context" $ "component" "proxy" "resource" "service" "zone" "default" "include" "match") | indent 4 }}
   ports:
+    {{- if eq .Values.proxyService.type "NodePort" }}
+    - name: {{ printf "%s-ext-svc-80" $constants.proxy.svc }}
+      protocol: TCP
+      port: 80
+      targetPort: {{ $constants.proxy.portName }}-http
+      {{- with .Values.proxyService.nodePorts.http }}
+      nodePort: {{ . }}
+      {{- end }}
+    {{- end }}
     - name: {{ printf "%s-ext-svc-%s" $constants.proxy.svc ($constants.proxy.extHttps | toString) }}
       protocol: TCP
       port: {{ $constants.proxy.extHttps }}
       targetPort: {{ $constants.proxy.portName }}-https
+      {{- if eq .Values.proxyService.type "NodePort" }}
+        {{- with .Values.proxyService.nodePorts.https }}
+      nodePort: {{ . }}
+        {{- end }}
+      {{- end }}
 {{- end }}
