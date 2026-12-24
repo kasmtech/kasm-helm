@@ -3778,7 +3778,7 @@ string
 </pre>
 </div>
 			</td>
-			<td>Route timeout for long-lived Kasm session WebSockets. OpenShift accepts us, ms, s, m, h, or d units. Set to an empty string to use the router default. Any external load balancer in front of the router must have a higher timeout.</td>
+			<td>Router server timeout (`haproxy.router.openshift.io/timeout`) for long-running HTTP requests; the router default is 30s. WebSocket session tunnels use the separate tunnel timeout (cluster default 1h). OpenShift accepts us, ms, s, m, h, or d units. Set to an empty string to use the router default. Any external load balancer in front of the router must have a higher timeout.</td>
 		</tr>
 		<tr>
 			<td id="route--tls"><a href="./values.yaml#L174">route.tls</a></td>
