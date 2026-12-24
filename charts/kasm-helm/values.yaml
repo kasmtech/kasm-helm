@@ -160,14 +160,28 @@ route:
   # Valid values: http or https
   #
   backendProtocol: http
+  # -- Router server timeout (`haproxy.router.openshift.io/timeout`) for long-running HTTP requests; the router default is 30s. WebSocket session tunnels use the separate tunnel timeout (cluster default 1h). OpenShift accepts us, ms, s, m, h, or d units. Set to an empty string to use the router default. Any external load balancer in front of the router must have a higher timeout.
+  timeout: 1h
+  # -- HSTS header value for edge or reencrypt Routes. Set to an empty string to disable. HSTS is rejected with passthrough termination.
+  hsts: ""
   # route.wildcardPolicy -- Set the wildcard policy for the OpenShift Route.
   # Valid values: None, Subdomain
   #
   wildcardPolicy: None
-  # route.tls -- Object to define the TLS configuration for your OpenShift Route - 
+  # route.tls -- Object to define the TLS configuration for your OpenShift Route -
   # [Configuring Secure Routes](https://docs.redhat.com/en/documentation/openshift_dedicated/4/html/networking/configuring-routes#configuring-default-certificate).
   #
-  tls: {}
+  tls:
+    # -- TLS termination mode. Edge requires route.backendProtocol=http; reencrypt and passthrough require https.
+    termination: edge
+    # -- CA certificate in PEM format used by a reencrypt Route to verify the backend. The backend serving certificate it signs must be valid for the proxy Service DNS name (`<service>.<namespace>.svc`).
+    destinationCACertificate: ""
+    # -- Reference an existing kubernetes.io/tls Secret in this namespace instead of putting the certificate and key inline. certificate.secretName is a natural choice, including when cert-manager fills that Secret.
+    externalCertificate:
+      # -- Name of the kubernetes.io/tls Secret used by an edge or reencrypt Route. Cannot be combined with inline certificate/key.
+      name: ""
+      # -- Create a Role and RoleBinding that let the openshift-ingress/router service account read only the named Secret.
+      createRbac: true
   # Example TLS configuration
   #   termination: edge
   #   insecureEdgeTerminationPolicy: Redirect
@@ -180,6 +194,10 @@ route:
   #     [...]
   #     -----END CERTIFICATE-----
   #   caCertificate: |-
+  #     -----BEGIN CERTIFICATE-----
+  #     [...]
+  #     -----END CERTIFICATE-----
+  #   destinationCACertificate: |-
   #     -----BEGIN CERTIFICATE-----
   #     [...]
   #     -----END CERTIFICATE-----
