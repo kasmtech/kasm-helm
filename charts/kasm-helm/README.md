@@ -3182,7 +3182,7 @@ string
 </pre>
 </div>
 			</td>
-			<td>The IP address used by the `resolver` directive in the Kasm nginx configs (proxy and connection-proxy) for dynamic upstream DNS resolution.  Leave empty (the default) to auto-detect the cluster's kube-dns Service ClusterIP at install/upgrade time. Auto-detection requires a live cluster and read access to Services in the kube-system namespace; it silently falls back to the historical hardcoded value, 127.0.0.11, when running `helm template`/`--dry-run`, when RBAC denies the lookup, or when the cluster's DNS Service isn't named `kube-dns` in `kube-system` (uncommon, but some distros differ).  Set this explicitly to skip auto-detection and pin a specific resolver IP, such as a known CoreDNS/kube-dns ClusterIP, or 127.0.0.11 to restore the previous unconditional default. </td>
+			<td>The IP address used by the `resolver` directive in the Kasm nginx configs (proxy and connection-proxy) for dynamic upstream DNS resolution.  Leave empty (the default) to auto-detect the openshift-dns/dns-default Service ClusterIP when `isOpenshift` is true. On other clusters, kube-system/kube-dns is tried first and dns-default second. Auto-detection requires a live cluster and read access to the applicable Service; it falls back to the historical hardcoded value, 127.0.0.11, when `lookup` finds no Service.  For `helm template` and GitOps renders, set this explicitly because `lookup` cannot query the cluster. On OpenShift, obtain the value with `oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}'`. It can also pin a known CoreDNS/kube-dns ClusterIP, or 127.0.0.11 to restore the previous unconditional default. </td>
 		</tr>
 		<tr>
 			<td id="nodeSelector"><a href="./values.yaml#L1272">nodeSelector</a></td>

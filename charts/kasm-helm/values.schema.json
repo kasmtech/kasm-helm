@@ -253,7 +253,7 @@
     },
     "nginxResolver": {
       "default": "",
-      "description": "The IP address used by the nginx `resolver` directive in the Kasm nginx configs (proxy, guac, rdp-gateway, rdp-https-gateway). Leave empty to auto-detect the cluster's kube-dns Service ClusterIP at install/upgrade time, falling back to 127.0.0.11 if auto-detection is unavailable. Set explicitly to pin a specific resolver IP.",
+      "description": "The IP address used by the nginx `resolver` directive in the Kasm nginx configs (proxy and connection-proxy). Leave empty to auto-detect the cluster's kube-system/kube-dns Service ClusterIP, or the openshift-dns/dns-default Service ClusterIP on OpenShift, at install/upgrade time. Auto-detection falls back to 127.0.0.11 when lookup returns nothing. Set this explicitly for helm template and GitOps renders, where lookup cannot query the cluster.",
       "title": "nginxResolver",
       "type": "string"
     },

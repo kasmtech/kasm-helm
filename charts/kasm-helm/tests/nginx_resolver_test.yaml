@@ -1,15 +1,153 @@
+---
 suite: nginx resolver directive across all sidecar ConfigMaps
 
 templates:
   - templates/proxy-configmaps.yaml
   - templates/connection-proxy-configmaps.yaml
+  - templates/NOTES.txt
 
 tests:
   # The resolver directive used to appear three times (once each in the guac,
   # rdp-gateway, and rdp-https-gateway nginx sidecar ConfigMaps). It now appears once,
   # in the consolidated connection-proxy-nginx-settings ConfigMap's resolver.conf key
   # (documentIndex 0 of connection-proxy-configmaps.yaml).
-  - it: defaults to 127.0.0.11 when nginxResolver is unset (no live cluster to auto-detect against)
+  - it: uses kube-dns when it is present
+    template: templates/connection-proxy-configmaps.yaml
+    values:
+      - ../../../tests/values/components-all.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: kube-dns
+            namespace: kube-system
+          spec:
+            clusterIP: 10.96.0.10
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["resolver.conf"]
+          pattern: "resolver 10\\.96\\.0\\.10 valid=10s ipv6=off;"
+
+  - it: uses OpenShift dns-default when kube-dns is absent
+    template: templates/connection-proxy-configmaps.yaml
+    values:
+      - ../../../tests/values/components-all.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: dns-default
+            namespace: openshift-dns
+          spec:
+            clusterIP: 172.30.0.10
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["resolver.conf"]
+          pattern: "resolver 172\\.30\\.0\\.10 valid=10s ipv6=off;"
+
+  - it: does not consult kube-dns on OpenShift
+    template: templates/connection-proxy-configmaps.yaml
+    set:
+      isOpenshift: true
+    values:
+      - ../../../tests/values/components-all.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: kube-dns
+            namespace: kube-system
+          spec:
+            clusterIP: 10.96.0.10
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["resolver.conf"]
+          pattern: "resolver 127\\.0\\.0\\.11 valid=10s ipv6=off;"
+
+  - it: uses dns-default on OpenShift
+    template: templates/connection-proxy-configmaps.yaml
+    set:
+      isOpenshift: true
+    values:
+      - ../../../tests/values/components-all.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: dns-default
+            namespace: openshift-dns
+          spec:
+            clusterIP: 172.30.0.10
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["resolver.conf"]
+          pattern: "resolver 172\\.30\\.0\\.10 valid=10s ipv6=off;"
+
+  - it: prefers kube-dns when both cluster DNS Services are present
+    template: templates/connection-proxy-configmaps.yaml
+    values:
+      - ../../../tests/values/components-all.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: kube-dns
+            namespace: kube-system
+          spec:
+            clusterIP: 10.96.0.10
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: dns-default
+            namespace: openshift-dns
+          spec:
+            clusterIP: 172.30.0.10
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["resolver.conf"]
+          pattern: "resolver 10\\.96\\.0\\.10 valid=10s ipv6=off;"
+
+  - it: defaults to 127.0.0.11 when neither cluster DNS Service is present
     template: templates/connection-proxy-configmaps.yaml
     values:
       - ../../../tests/values/components-all.yaml
@@ -19,17 +157,47 @@ tests:
           path: data["resolver.conf"]
           pattern: "resolver 127\\.0\\.0\\.11 valid=10s ipv6=off;"
 
-  - it: uses the explicit nginxResolver override when set
+  - it: uses the explicit nginxResolver override when both cluster DNS Services are present
     template: templates/connection-proxy-configmaps.yaml
     set:
-      nginxResolver: "10.96.0.10"
+      nginxResolver: "192.0.2.53"
     values:
       - ../../../tests/values/components-all.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: kube-dns
+            namespace: kube-system
+          spec:
+            clusterIP: 10.96.0.10
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: dns-default
+            namespace: openshift-dns
+          spec:
+            clusterIP: 172.30.0.10
     documentIndex: 0
     asserts:
       - matchRegex:
           path: data["resolver.conf"]
-          pattern: "resolver 10\\.96\\.0\\.10 valid=10s ipv6=off;"
+          pattern: "resolver 192\\.0\\.2\\.53 valid=10s ipv6=off;"
+
+  - it: warns OpenShift users when cluster DNS cannot be auto-detected
+    template: templates/NOTES.txt
+    set:
+      isOpenshift: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: OpenShift cluster DNS could not be auto-detected.*Set nginxResolver"
 
   - it: proxy resolver.conf renders per-zone with the explicit override
     template: templates/proxy-configmaps.yaml
