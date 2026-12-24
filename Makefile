@@ -105,6 +105,10 @@ KYN_POLICIES ?= \
   tests/kyverno/resources.required.enforce.yaml \
   tests/kyverno/probes.required.yaml
 
+KUBECONFORM_SCHEMA_FLAGS := \
+  -schema-location default \
+  -schema-location 'tests/schemas/kubeconform/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
 # Chart directory used by `kind-load-images` to discover the image list.
 # Defaults to the current chart; `kind-load-old-images` overrides this to
 # point at the extracted previous-version chart.
@@ -338,7 +342,8 @@ kubeconform: tools render ## Validate rendered manifests against Kubernetes sche
 	  manifest_count=0; \
 	  while IFS= read -r -d '' rendered_manifest; do \
 	    echo "kubeconform $$rendered_manifest"; \
-	    $(KUBECONFORM) -strict -ignore-missing-schemas -summary "$$rendered_manifest"; \
+	    $(KUBECONFORM) -strict -ignore-missing-schemas -summary \
+	      $(KUBECONFORM_SCHEMA_FLAGS) "$$rendered_manifest"; \
 	    manifest_count=$$((manifest_count + 1)); \
 	  done < "$$manifest_list"; \
 	  if [ "$$manifest_count" -eq 0 ]; then \

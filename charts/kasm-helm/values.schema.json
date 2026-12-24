@@ -2923,11 +2923,24 @@
           "title": "backendProtocol",
           "type": "string"
         },
+        "timeout": {
+          "default": "1h",
+          "description": "Route timeout for long-lived Kasm session WebSockets. OpenShift accepts us, ms, s, m, h, or d units. Set to an empty string to use the router default. Any external load balancer in front of the router must have a higher timeout.",
+          "title": "timeout",
+          "type": "string"
+        },
+        "hsts": {
+          "default": "",
+          "description": "HSTS header value for edge or reencrypt Routes. Set to an empty string to disable. HSTS is rejected with passthrough termination.",
+          "title": "hsts",
+          "type": "string"
+        },
         "wildcardPolicy": {
           "default": "None",
           "description": "Set the wildcard policy for the OpenShift Route. Valid values: None, Subdomain",
           "title": "wildcardPolicy",
-          "type": "string"
+          "type": "string",
+          "enum": ["None", "Subdomain"]
         },
         "labels": {
           "additionalProperties": true,
@@ -2935,18 +2948,22 @@
           "type": "object"
         },
         "tls": {
-          "additionalProperties": true,
+          "additionalProperties": false,
           "description": "Object to define the TLS configuration for your OpenShift Route - [Configuring Secure Routes](https://docs.redhat.com/en/documentation/openshift_dedicated/4/html/networking/configuring-routes#configuring-default-certificate).",
           "title": "tls",
           "type": "object",
           "properties": {
             "termination": {
+              "default": "edge",
+              "description": "TLS termination mode. Edge requires route.backendProtocol=http; reencrypt and passthrough require https.",
               "title": "termination",
-              "type": "string"
+              "type": "string",
+              "enum": ["edge", "reencrypt", "passthrough"]
             },
             "insecureEdgeTerminationPolicy": {
               "title": "insecureEdgeTerminationPolicy",
-              "type": "string"
+              "type": "string",
+              "enum": ["None", "Allow", "Redirect"]
             },
             "key": {
               "title": "key",
@@ -2959,14 +2976,46 @@
             "caCertificate": {
               "title": "caCertificate",
               "type": "string"
+            },
+            "destinationCACertificate": {
+              "default": "",
+              "description": "CA certificate in PEM format used by a reencrypt Route to verify the backend.",
+              "title": "destinationCACertificate",
+              "type": "string"
+            },
+            "externalCertificate": {
+              "additionalProperties": false,
+              "description": "Reference an existing kubernetes.io/tls Secret in this namespace instead of putting the certificate and key inline. certificate.secretName is a natural choice, including when cert-manager fills that Secret.",
+              "title": "externalCertificate",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "default": "",
+                  "description": "Name of the kubernetes.io/tls Secret used by an edge or reencrypt Route. Cannot be combined with inline certificate/key.",
+                  "title": "name",
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                },
+                "createRbac": {
+                  "default": true,
+                  "description": "Create a Role and RoleBinding that let the openshift-ingress/router service account read only the named Secret.",
+                  "title": "createRbac",
+                  "type": "boolean"
+                }
+              },
+              "required": ["name", "createRbac"]
             }
-          }
+          },
+          "required": ["termination", "destinationCACertificate", "externalCertificate"]
         }
       },
       "title": "route",
       "type": "object",
       "required": [
         "enabled",
+        "timeout",
+        "hsts",
         "tls",
         "annotations",
         "labels"

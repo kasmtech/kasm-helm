@@ -1,78 +1,113 @@
-{{/*
-Deploy the Kasm OpenShift Route if .Values.route.enabled set to true
-*/}}
+{{/* Render one OpenShift Route with the settings shared by primary and zone Routes. */}}
+{{- define "kasm.route" -}}
+{{- $root := .root -}}
+{{- $constants := .constants -}}
+{{- $metadataContext := deepCopy $root -}}
+{{- $annotations := deepCopy ($root.Values.route.annotations | default dict) -}}
+{{- if and $root.Values.route.timeout (not (hasKey $annotations "haproxy.router.openshift.io/timeout")) -}}
+  {{- $_ := set $annotations "haproxy.router.openshift.io/timeout" $root.Values.route.timeout -}}
+{{- end }}
+{{- if and $root.Values.route.hsts (not (hasKey $annotations "haproxy.router.openshift.io/hsts_header")) -}}
+  {{- $_ := set $annotations "haproxy.router.openshift.io/hsts_header" $root.Values.route.hsts -}}
+{{- end }}
+{{- $_ := set $metadataContext.Values.route "annotations" $annotations -}}
+{{- $metadataArgs := dict "context" $metadataContext "component" "proxy" "resource" "route" "include" "all" -}}
+{{- if .zone }}{{- $_ := set $metadataArgs "zone" .zone -}}{{- end -}}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  {{- include "kasm.metadata" $metadataArgs | indent 2 }}
+spec:
+  host: {{ .host | quote }}
+  to:
+    kind: Service
+    name: {{ printf "%s-%s" $constants.proxy.svc (include "kasm.zoneName" .serviceZone) }}
+    weight: 100
+  port:
+    targetPort: {{ if eq $root.Values.route.backendProtocol "https" }}{{ $constants.proxy.https }}{{ else }}{{ $constants.proxy.http }}{{ end }}
+  wildcardPolicy: {{ $root.Values.route.wildcardPolicy | default "None" }}
+  {{- with $root.Values.route.tls }}
+  tls:
+    termination: {{ .termination | default "edge" }}
+    {{- with .insecureEdgeTerminationPolicy }}
+    insecureEdgeTerminationPolicy: {{ . | default "Redirect" }}
+    {{- end }}
+    {{- with .certificate }}
+    certificate: |
+      {{- . | nindent 6 }}
+    {{- end }}
+    {{- with .key }}
+    key: |
+      {{- . | nindent 6 }}
+    {{- end }}
+    {{- with .caCertificate }}
+    caCertificate: |
+      {{- . | nindent 6 }}
+    {{- end }}
+    {{- with .destinationCACertificate }}
+    destinationCACertificate: |
+      {{- . | nindent 6 }}
+    {{- end }}
+    {{- with .externalCertificate.name }}
+    externalCertificate:
+      name: {{ . | quote }}
+    {{- end }}
+  {{- end }}
+{{- end -}}
+
 {{- if and .Values.ingress.enabled .Values.route.enabled -}}
   {{- fail "The ingress.enabled and route.enabled cannot both be set. Either configure an Ingress or an OpenShift Route, not both." -}}
 {{- end -}}
-{{- $constants := (include "kasm.constants" . | fromYaml) -}}
-{{- $primaryZone := (include "kasm.primaryZone" . | fromYaml) -}}
-{{- $primaryZoneName := $primaryZone.name -}}
-{{- if eq .Values.route.enabled true }}
-apiVersion: route.openshift.io/v1
-kind: Route
-metadata:
-  {{- include "kasm.metadata" (dict "context" . "component" "proxy" "resource" "route" "include" "all") | indent 2 }}
-spec:
-  host: {{ .Values.publicAddr | quote }}
-  to:
-    kind: Service
-    name: {{ printf "%s-%s" $constants.proxy.svc (include "kasm.zoneName" $primaryZoneName) }}
-    weight: 100
-  port:
-    targetPort: {{ if eq .Values.route.backendProtocol "https" }}{{ $constants.proxy.https }}{{ else }}{{ $constants.proxy.http }}{{ end }}
-  wildcardPolicy: {{ .Values.route.wildcardPolicy | default "None" }}
-  {{- with .Values.route.tls }}
-  tls:
-    termination: {{ .termination | default "edge" }}
-    {{- with .insecureEdgeTerminationPolicy }}
-    insecureEdgeTerminationPolicy: {{ . | default "Redirect" }}
-    {{- end }}
-    {{- with .certificate }}
-    certificate: |
-      {{- . | nindent 6 }}
-    {{- end }}
-    {{- with .key }}
-    key: |
-      {{- . | nindent 6 }}
-    {{- end }}
-    {{- with .caCertificate }}
-    caCertificate: |
-      {{- . | nindent 6 }}
-    {{- end }}
-    {{- end }}
-{{- range $idx, $zone := .Values.kasmZones }}
+{{- if .Values.route.enabled -}}
+{{- $termination := .Values.route.tls.termination | default "edge" -}}
+{{- $backendProtocol := .Values.route.backendProtocol | default "http" -}}
+{{- $externalCertificate := .Values.route.tls.externalCertificate.name | default "" -}}
+{{- if and (eq $termination "edge") (ne $backendProtocol "http") -}}
+  {{- fail "route.backendProtocol must be http when route.tls.termination is edge." -}}
+{{- end -}}
+{{- if and (or (eq $termination "reencrypt") (eq $termination "passthrough")) (ne $backendProtocol "https") -}}
+  {{- fail (printf "route.backendProtocol must be https when route.tls.termination is %s." $termination) -}}
+{{- end -}}
+{{- if and $externalCertificate (or .Values.route.tls.certificate .Values.route.tls.key) -}}
+  {{- fail "route.tls.externalCertificate.name cannot be combined with route.tls.certificate or route.tls.key." -}}
+{{- end -}}
+{{- if and $externalCertificate (eq $termination "passthrough") -}}
+  {{- fail "route.tls.externalCertificate.name cannot be used with passthrough termination." -}}
+{{- end -}}
+{{- if and .Values.route.hsts (eq $termination "passthrough") -}}
+  {{- fail "route.hsts cannot be used with passthrough termination; HSTS requires edge or reencrypt termination." -}}
+{{- end -}}
+{{- $constants := include "kasm.constants" . | fromYaml -}}
+{{- $primaryZone := include "kasm.primaryZone" . | fromYaml -}}
+{{- include "kasm.route" (dict "root" . "constants" $constants "host" .Values.publicAddr "serviceZone" $primaryZone.name) }}
+{{- range $zone := .Values.kasmZones }}
 ---
-apiVersion: route.openshift.io/v1
-kind: Route
+{{ include "kasm.route" (dict "root" $ "constants" $constants "host" (include "kasm.zoneProxyHostnameRequired" $zone) "serviceZone" $zone.name "zone" $zone.name) }}
+{{- end }}
+{{- if and $externalCertificate .Values.route.tls.externalCertificate.createRbac }}
+{{- $rbacName := printf "%s-route-external-certificate" .Release.Name | trunc 63 | trimSuffix "-" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
 metadata:
-  {{- include "kasm.metadata" (dict "context" $ "component" "proxy" "resource" "route" "zone" $zone.name "include" "all") | indent 2 }}
-spec:
-  host: {{ include "kasm.zoneProxyHostnameRequired" $zone | quote }}
-  to:
-    kind: Service
-    name: {{ printf "%s-%s" $constants.proxy.svc (include "kasm.zoneName" $zone.name) }}
-    weight: 100
-  port:
-    targetPort: {{ if eq $.Values.route.backendProtocol "https" }}{{ $constants.proxy.https }}{{ else }}{{ $constants.proxy.http }}{{ end }}
-  wildcardPolicy: {{ $.Values.route.wildcardPolicy | default "None" }}
-  {{- with $.Values.route.tls }}
-  tls:
-    termination: {{ .termination | default "edge" }}
-    {{- with .insecureEdgeTerminationPolicy }}
-    insecureEdgeTerminationPolicy: {{ . | default "Redirect" }}
-    {{- end }}
-    {{- with .certificate }}
-    certificate: |
-      {{- . | nindent 6 }}
-    {{- end }}
-    {{- with .key }}
-    key: |
-      {{- . | nindent 6 }}
-    {{- end }}
-    {{- with .caCertificate }}
-    caCertificate: |
-      {{- . | nindent 6 }}
-    {{- end }}
-    {{- end }}
+  {{- include "kasm.metadata" (dict "context" . "component" "proxy" "resource" "role" "name" $rbacName "include" "all") | nindent 2 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ $externalCertificate | quote }}]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  {{- include "kasm.metadata" (dict "context" . "component" "proxy" "resource" "roleBinding" "name" $rbacName "include" "all") | nindent 2 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $rbacName }}
+subjects:
+  - kind: ServiceAccount
+    name: router
+    namespace: openshift-ingress
 {{- end }}
 {{- end }}
