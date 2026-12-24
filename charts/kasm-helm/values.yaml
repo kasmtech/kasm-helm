@@ -71,9 +71,17 @@ nginxResolver: ""
 # documentation for reference), you MUST use either a Route or an Ingress and set the `proxyService.type` to `ClusterIP`.
 #
 proxyService:
+  # -- External proxy Service type. Allowed values: ClusterIP, LoadBalancer, or NodePort.
   type: LoadBalancer
   annotations: {}
   labels: {}
+  # -- Fixed NodePorts for the proxy's HTTP and HTTPS ports when `type` is `NodePort`. Leave unset to
+  # let Kubernetes allocate each port.
+  nodePorts:
+    # -- Fixed NodePort for HTTP, or null for automatic allocation.
+    http: null
+    # -- Fixed NodePort for HTTPS, or null for automatic allocation.
+    https: null
 
 # directRdpService -- Configure the direct RDP Service for the Kasm RDP Gateway. Only applicable when
 # `components.connectionProxy.rdpGateway.enabled` is true.
