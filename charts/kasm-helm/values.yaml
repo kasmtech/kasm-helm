@@ -46,6 +46,48 @@ kasmZones: []
 # set them in accordance with [OpenShift UIDs](https://www.redhat.com/en/blog/a-guide-to-openshift-and-uids) documentation.
 isOpenshift: false
 
+# serviceAccount -- Configure the ServiceAccount used by every chart workload.
+serviceAccount:
+  # serviceAccount.create -- Create a release-scoped ServiceAccount. When false, `name` is used,
+  # or the namespace's `default` ServiceAccount when `name` is empty.
+  create: true
+  # serviceAccount.name -- Override the ServiceAccount name. Empty uses the chart's release-based name.
+  name: ""
+  # serviceAccount.annotations -- Annotations added to the chart-created ServiceAccount.
+  annotations: {}
+  # serviceAccount.automountServiceAccountToken -- Mount Kubernetes API credentials into workload pods.
+  # Kasm workloads do not require Kubernetes API access, so this is disabled by default.
+  automountServiceAccountToken: false
+
+# networkPolicy -- Configure release-scoped NetworkPolicies. Enabling this denies ingress and egress
+# by default for this release's pods, then permits DNS and the chart's in-release Service flows.
+# Kasm agents, RDP hosts, SSO/identity providers, licensing endpoints, external telemetry backends,
+# and other internet destinations must be added to `extraEgress`.
+networkPolicy:
+  # networkPolicy.enabled -- Render NetworkPolicies for the release.
+  enabled: false
+  # networkPolicy.ingressNamespaceSelector -- Namespace selector allowed to reach the proxy Service.
+  # Empty selects the OpenShift ingress namespace label when `isOpenshift=true`; otherwise it selects
+  # the `ingress-nginx` namespace. Set a selector here to override that platform-aware default.
+  ingressNamespaceSelector: {}
+  # -- Namespace selector for cluster DNS pods. Empty selects `openshift-dns` on OpenShift and
+  # `kube-system` otherwise.
+  dnsNamespaceSelector: {}
+  # -- Optional pod selector to further restrict cluster DNS egress within the selected namespace.
+  dnsPodSelector: {}
+  # networkPolicy.externalSources -- NetworkPolicyPeer entries allowed to reach externally exposed
+  # proxy and direct-RDP ports. Empty explicitly allows IPv4 and IPv6 from anywhere when the
+  # corresponding Service is a LoadBalancer or NodePort; narrow these peers for production.
+  externalSources: []
+  # networkPolicy.dbEgress -- NetworkPolicyPeer entries (normally `ipBlock` CIDRs) for an external
+  # PostgreSQL server. Required with `database.standalone=true`; Kubernetes policies cannot match DNS names.
+  dbEgress: []
+  # networkPolicy.extraEgress -- Additional raw NetworkPolicy egress rules. Add destinations required
+  # by Kasm agents, RDP hosts, SSO, licensing, external collectors, and other external integrations.
+  extraEgress: []
+  # networkPolicy.extraIngress -- Additional raw NetworkPolicy ingress rules for release pods.
+  extraIngress: []
+
 # nginxResolver -- The IP address used by the `resolver` directive in the Kasm nginx configs (proxy and
 # connection-proxy) for dynamic upstream DNS resolution.
 #

@@ -36,6 +36,8 @@ spec:
     metadata:
       {{- include "kasm.metadata" (dict "context" $ "component" "apiWorker" "resource" "pod" "zone" $poolZone "include" "la") | indent 6 }}
     spec:
+      serviceAccountName: {{ include "kasm.serviceAccountName" $ }}
+      automountServiceAccountToken: {{ $.Values.serviceAccount.automountServiceAccountToken }}
       restartPolicy: {{ $.Values.restartPolicy }}
       terminationGracePeriodSeconds: 80
       {{- if $.Values.imagePullSecrets.enabled }}

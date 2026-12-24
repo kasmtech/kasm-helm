@@ -29,6 +29,36 @@
     }
   },
   "properties": {
+    "serviceAccount": {
+      "title": "serviceAccount",
+      "description": "Configure the ServiceAccount used by every chart workload.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": {"title": "create", "description": "Create a release-scoped ServiceAccount. When false, name is used, or the namespace default ServiceAccount when name is empty.", "type": "boolean", "default": true},
+        "name": {"title": "name", "description": "Override the ServiceAccount name. Empty uses the chart's release-based name.", "type": "string", "default": ""},
+        "annotations": {"title": "annotations", "description": "Annotations added to the chart-created ServiceAccount.", "type": "object", "additionalProperties": true, "default": {}},
+        "automountServiceAccountToken": {"title": "automountServiceAccountToken", "description": "Mount Kubernetes API credentials into workload pods.", "type": "boolean", "default": false}
+      },
+      "required": ["create", "name", "annotations", "automountServiceAccountToken"]
+    },
+    "networkPolicy": {
+      "title": "networkPolicy",
+      "description": "Configure release-scoped NetworkPolicies. Kasm agents, RDP hosts, SSO, licensing, and other external destinations must be added to extraEgress.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"title": "enabled", "description": "Render NetworkPolicies for the release.", "type": "boolean", "default": false},
+        "ingressNamespaceSelector": {"title": "ingressNamespaceSelector", "description": "Namespace selector allowed to reach the proxy. Empty uses a platform-aware OpenShift or ingress-nginx default.", "type": "object", "additionalProperties": true, "default": {}},
+        "dnsNamespaceSelector": {"title": "dnsNamespaceSelector", "description": "Namespace selector for cluster DNS pods. Empty uses the platform-aware default.", "type": "object", "additionalProperties": true, "default": {}},
+        "dnsPodSelector": {"title": "dnsPodSelector", "description": "Optional pod selector for cluster DNS pods.", "type": "object", "additionalProperties": true, "default": {}},
+        "externalSources": {"title": "externalSources", "description": "NetworkPolicyPeer entries allowed to reach externally exposed proxy and direct-RDP ports.", "type": "array", "items": {"type": "object", "additionalProperties": true}, "default": []},
+        "dbEgress": {"title": "dbEgress", "description": "NetworkPolicyPeer entries, normally ipBlock CIDRs, allowed for standalone PostgreSQL egress.", "type": "array", "items": {"type": "object", "additionalProperties": true}, "default": []},
+        "extraEgress": {"title": "extraEgress", "description": "Additional raw NetworkPolicy egress rules.", "type": "array", "items": {"type": "object", "additionalProperties": true}, "default": []},
+        "extraIngress": {"title": "extraIngress", "description": "Additional raw NetworkPolicy ingress rules.", "type": "array", "items": {"type": "object", "additionalProperties": true}, "default": []}
+      },
+      "required": ["enabled", "ingressNamespaceSelector", "dnsNamespaceSelector", "dnsPodSelector", "externalSources", "dbEgress", "extraEgress", "extraIngress"]
+    },
     "affinity": {
       "additionalProperties": true,
       "description": "Configure node affinity settings for Kasm pods - [Kubernetes Affinity](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/). Kasm is not guaranteed to work with Affinity settings - use caution if you must configuring these settings. The below, optional object passes in raw Affinity rules for Pods, Nodes, etc. for your environment. Make sure you use the correct values below as this Helm chart will not do any error checking for you.",

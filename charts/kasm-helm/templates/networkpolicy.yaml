@@ -1,0 +1,391 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $constants := include "kasm.constants" . | fromYaml -}}
+{{- $releaseSelector := dict "app.kubernetes.io/instance" .Release.Name -}}
+{{- $apiComponent := include "kasm.common.componentLabel" "api" -}}
+{{- $proxyComponent := include "kasm.common.componentLabel" "proxy" -}}
+{{- $connectionProxyComponent := include "kasm.common.componentLabel" "connectionProxy" -}}
+{{- $otelGatewayComponent := include "kasm.common.componentLabel" "otelGateway" -}}
+{{- $clickhouseComponent := include "kasm.common.componentLabel" "clickhouse" -}}
+{{- $dbComponent := include "kasm.common.componentLabel" "db" -}}
+{{- $dbClientComponents := list -}}
+{{- range $component := list "api" "apiWorker" "db-init" "dbBackup" "db-upgrade" "pre-upgrade-backup" -}}
+  {{- $dbClientComponents = append $dbClientComponents (include "kasm.common.componentLabel" $component) -}}
+{{- end -}}
+{{- $ingressNs := .Values.networkPolicy.ingressNamespaceSelector -}}
+{{- if empty $ingressNs -}}
+  {{- if .Values.isOpenshift -}}
+    {{- $ingressNs = dict "matchLabels" (dict "policy-group.network.openshift.io/ingress" "") -}}
+  {{- else -}}
+    {{- $ingressNs = dict "matchLabels" (dict "kubernetes.io/metadata.name" "ingress-nginx") -}}
+  {{- end -}}
+{{- end -}}
+{{- $externalSources := .Values.networkPolicy.externalSources -}}
+{{- if empty $externalSources -}}
+  {{- $externalSources = list (dict "ipBlock" (dict "cidr" "0.0.0.0/0")) (dict "ipBlock" (dict "cidr" "::/0")) -}}
+{{- end -}}
+{{- if and .Values.database.standalone (empty .Values.networkPolicy.dbEgress) -}}
+  {{- fail "networkPolicy.dbEgress must contain at least one NetworkPolicyPeer when database.standalone=true and networkPolicy.enabled=true." -}}
+{{- end -}}
+{{- $dnsNs := .Values.networkPolicy.dnsNamespaceSelector -}}
+{{- if empty $dnsNs -}}
+  {{- $dnsNamespace := ternary "openshift-dns" "kube-system" .Values.isOpenshift -}}
+  {{- $dnsNs = dict "matchLabels" (dict "kubernetes.io/metadata.name" $dnsNamespace) -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "default-deny") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $releaseSelector | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "dns-egress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $releaseSelector | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            {{- toYaml $dnsNs | nindent 12 }}
+          {{ with .Values.networkPolicy.dnsPodSelector }}
+          podSelector:
+            {{- toYaml . | nindent 12 }}
+          {{ end }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+        {{ if .Values.isOpenshift }}
+        - protocol: UDP
+          port: 5353
+        - protocol: TCP
+          port: 5353
+        {{ end }}
+---
+# Source-side half of the chart's internal flows. Destination policies below provide the
+# corresponding ingress half and constrain source components where that distinction matters.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "internal-egress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $releaseSelector | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $apiComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.api.port }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $proxyComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.proxy.http }}
+        - protocol: TCP
+          port: {{ $constants.proxy.https }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $connectionProxyComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.connectionProxy.nginxPort }}
+    {{- if .Values.observability.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $otelGatewayComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.otel.otlpGrpc }}
+        - protocol: TCP
+          port: {{ $constants.otel.otlpHttp }}
+    {{- if and .Values.observability.clickhouse.enabled (not .Values.observability.clickhouse.standalone) }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $clickhouseComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.clickhouse.http }}
+        - protocol: TCP
+          port: {{ $constants.clickhouse.native }}
+        - protocol: TCP
+          port: {{ $constants.clickhouse.httpTls }}
+        - protocol: TCP
+          port: {{ $constants.clickhouse.nativeTls }}
+    {{- end }}
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "api-ingress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: {{ $apiComponent }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $proxyComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.api.port }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "proxy-ingress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: {{ $proxyComponent }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            {{- toYaml $ingressNs | nindent 12 }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.proxy.http }}
+        - protocol: TCP
+          port: {{ $constants.proxy.https }}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $connectionProxyComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.proxy.http }}
+    {{- if or (eq .Values.proxyService.type "LoadBalancer") (eq .Values.proxyService.type "NodePort") }}
+    - from:
+        {{- toYaml $externalSources | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.proxy.https }}
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "connection-proxy-ingress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: {{ $connectionProxyComponent }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $proxyComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.connectionProxy.nginxPort }}
+    {{- if and .Values.directRdpService.enabled (or (eq .Values.directRdpService.type "LoadBalancer") (eq .Values.directRdpService.type "NodePort")) }}
+    - from:
+        {{- toYaml $externalSources | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.connectionProxy.rdpGateway.directPort }}
+    {{- end }}
+{{- if not .Values.database.standalone }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "db-ingress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: {{ $dbComponent }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: {{ toJson $dbClientComponents }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.db.port }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "db-egress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: {{ toJson $dbClientComponents }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: {{ $dbComponent }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.db.port }}
+{{- else }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "external-db-egress") }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kasm.com/external-db-host: {{ .Values.database.hostname | quote }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: {{ toJson $dbClientComponents }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        {{- toYaml .Values.networkPolicy.dbEgress | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.database.port }}
+{{- end }}
+{{- if .Values.observability.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "otel-gateway-ingress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: {{ $otelGatewayComponent }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.otel.otlpGrpc }}
+        - protocol: TCP
+          port: {{ $constants.otel.otlpHttp }}
+{{- if and .Values.observability.clickhouse.enabled (not .Values.observability.clickhouse.standalone) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "clickhouse-ingress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: {{ $clickhouseComponent }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - protocol: TCP
+          port: {{ $constants.clickhouse.http }}
+        - protocol: TCP
+          port: {{ $constants.clickhouse.native }}
+        - protocol: TCP
+          port: {{ $constants.clickhouse.httpTls }}
+        - protocol: TCP
+          port: {{ $constants.clickhouse.nativeTls }}
+{{- end }}
+{{- end }}
+{{- if or .Values.networkPolicy.extraIngress .Values.networkPolicy.extraEgress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "extra-network-access") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $releaseSelector | nindent 6 }}
+  policyTypes:
+    {{- if .Values.networkPolicy.extraIngress }}
+    - Ingress
+    {{- end }}
+    {{- if .Values.networkPolicy.extraEgress }}
+    - Egress
+    {{- end }}
+  {{- with .Values.networkPolicy.extraIngress }}
+  ingress:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.networkPolicy.extraEgress }}
+  egress:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

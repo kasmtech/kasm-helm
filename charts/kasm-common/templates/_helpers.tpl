@@ -87,6 +87,11 @@ helper-migration ticket, not day-one scope.
 {{- regexReplaceAll "[^a-zA-Z0-9]+" . "-" | lower -}}
 {{- end -}}
 
+{{/* Canonical component label value used by workload metadata and policy selectors. */}}
+{{- define "kasm.common.componentLabel" -}}
+{{- kebabcase . -}}
+{{- end -}}
+
 {{/*
   Metadata block for resources
   Usage:
@@ -191,7 +196,7 @@ Where:
 {{- $labels = merge $labels (dict
   "kasm.com/version" $ctx.Chart.AppVersion
   "app.kubernetes.io/name" $labelName
-  "app.kubernetes.io/component" (kebabcase $component)
+  "app.kubernetes.io/component" (include "kasm.common.componentLabel" $component)
   "app.kubernetes.io/instance" $ctx.Release.Name
   "app.kubernetes.io/version" $ctx.Chart.AppVersion
   "app.kubernetes.io/managed-by" "Helm"
@@ -324,7 +329,7 @@ annotations:
 {{- end }}
 {{- if eq .include "match" }}
 app.kubernetes.io/name: {{ $labelName }}
-app.kubernetes.io/component: {{ (kebabcase $component) }}
+app.kubernetes.io/component: {{ include "kasm.common.componentLabel" $component }}
 app.kubernetes.io/instance: {{ $ctx.Release.Name }}
 {{- end }}
 {{- end -}}

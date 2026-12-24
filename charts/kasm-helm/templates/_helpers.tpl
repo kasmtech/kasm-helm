@@ -390,6 +390,17 @@ true
 {{- include "kasm.common.name" . -}}
 {{- end -}}
 
+{{/* Resolve the ServiceAccount used by every chart workload. */}}
+{{- define "kasm.serviceAccountName" -}}
+{{- if .Values.serviceAccount.name -}}
+{{- .Values.serviceAccount.name -}}
+{{- else if .Values.serviceAccount.create -}}
+{{- include "kasm.name" (list . "service-account") -}}
+{{- else -}}
+default
+{{- end -}}
+{{- end -}}
+
 {{/*
   Metadata block for resources
   Usage:

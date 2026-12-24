@@ -20,6 +20,8 @@ spec:
     metadata:
       {{- include "kasm.metadata" (dict "context" . "component" "db-upgrade" "resource" "pod" "include" "la") | nindent 6 }}
     spec:
+      serviceAccountName: {{ include "kasm.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
       {{- if .Values.imagePullSecrets.enabled }}
       imagePullSecrets:
         - name: {{ .Values.imagePullSecrets.name | default (printf "%s-image-pull-secret" .Release.Name) }}
