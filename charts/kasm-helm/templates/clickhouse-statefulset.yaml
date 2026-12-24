@@ -46,6 +46,8 @@ spec:
       {{- $checksumAnn := dict "checksum/config" (include (print $.Template.BasePath "/clickhouse-configmap.yaml") . | sha256sum) -}}
       {{- include "kasm.metadata" (dict "context" . "component" "clickhouse" "resource" "pod" "include" "la" "extraAnnotations" $checksumAnn) | indent 6 }}
     spec:
+      serviceAccountName: {{ include "kasm.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
       restartPolicy: {{ .Values.restartPolicy }}
       {{- if .Values.imagePullSecrets.enabled }}
       imagePullSecrets:

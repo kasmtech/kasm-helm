@@ -24,6 +24,8 @@ spec:
     metadata:
       {{- include "kasm.metadata" (dict "context" $ "component" "proxy" "resource" "pod" "zone" $zone.name "include" "la") | indent 6 }}
     spec:
+      serviceAccountName: {{ include "kasm.serviceAccountName" $ }}
+      automountServiceAccountToken: {{ $.Values.serviceAccount.automountServiceAccountToken }}
       restartPolicy: {{ $.Values.restartPolicy }}
       {{- if $.Values.imagePullSecrets.enabled }}
       imagePullSecrets:

@@ -48,6 +48,8 @@ spec:
       {{- end -}}
       {{- include "kasm.common.metadata" (dict "context" $ "component" "otel-gateway" "resource" "pod" "include" "la" "extraAnnotations" $checksumAnn) | indent 6 }}
     spec:
+      serviceAccountName: {{ include "kasm.serviceAccountName" $ }}
+      automountServiceAccountToken: {{ $.Values.serviceAccount.automountServiceAccountToken }}
       restartPolicy: {{ $.Values.restartPolicy }}
       {{- if $.Values.imagePullSecrets.enabled }}
       imagePullSecrets:

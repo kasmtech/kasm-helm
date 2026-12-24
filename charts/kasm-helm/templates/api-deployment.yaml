@@ -33,6 +33,8 @@ spec:
     metadata:
       {{- include "kasm.metadata" (dict "context" $ "component" "api" "resource" "pod" "zone" $zone.name "include" "la") | indent 6 }}
     spec:
+      serviceAccountName: {{ include "kasm.serviceAccountName" $ }}
+      automountServiceAccountToken: {{ $.Values.serviceAccount.automountServiceAccountToken }}
       restartPolicy: {{ $.Values.restartPolicy }}
       {{- /*
         D018: with an empty workerPool (KASM_PROCESS=TRUE) this API replica also drains BullMQ

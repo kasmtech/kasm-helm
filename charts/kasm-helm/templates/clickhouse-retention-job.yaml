@@ -34,6 +34,8 @@ spec:
     metadata:
       {{- include "kasm.metadata" (dict "context" . "component" "clickhouse-retention" "resource" "pod" "include" "la" "extraAnnotations" $hookAnnotations) | indent 6 }}
     spec:
+      serviceAccountName: {{ include "kasm.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
       restartPolicy: OnFailure
       {{- if .Values.imagePullSecrets.enabled }}
       imagePullSecrets:
