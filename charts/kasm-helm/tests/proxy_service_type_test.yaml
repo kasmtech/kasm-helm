@@ -132,3 +132,33 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "The service.type must not be LoadBalancer when using a Multi-Zone Kasm deployment - any load balancer or Route should be provisioned using the Ingress/Route settings. Set service.type=ClusterIP or remove your kasmZones settings."
+
+  - it: fails when route enabled and proxyService.type=NodePort
+    template: templates/proxy-service-external.yaml
+    set:
+      proxyService:
+        type: NodePort
+      ingress:
+        enabled: false
+      route:
+        enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "The service.type must not be NodePort when using an ingress or a route. Set service.type=ClusterIP or disable ingress and route."
+
+  - it: fails when kasmZones configured and proxyService.type=NodePort
+    template: templates/proxy-service-external.yaml
+    set:
+      proxyService:
+        type: NodePort
+      ingress:
+        enabled: false
+      route:
+        enabled: false
+      kasmZones:
+        - name: Zone-A
+          proxyAddress: zone-a.kasm.example.test
+          primary: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "The service.type must not be NodePort when using a Multi-Zone Kasm deployment. Set service.type=ClusterIP or remove your kasmZones settings."
