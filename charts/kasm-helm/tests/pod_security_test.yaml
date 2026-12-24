@@ -79,6 +79,65 @@ tests:
           path: spec.template.spec.initContainers[0].securityContext.seccompProfile.type
           value: RuntimeDefault
 
+  - it: lets OpenShift assign IDs to the preseed init container while retaining restricted security
+    template: templates/db-init-job.yaml
+    set:
+      isOpenshift: true
+      ingress:
+        enabled: false
+      dbManagement:
+        initialize: true
+        upgrade:
+          enable: false
+      kasmConfig:
+        generatePreseed: true
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: prepare-db-preseed
+      - notExists:
+          path: spec.template.spec.initContainers[0].securityContext.runAsUser
+      - notExists:
+          path: spec.template.spec.initContainers[0].securityContext.runAsGroup
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.capabilities.drop[0]
+          value: ALL
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.seccompProfile.type
+          value: RuntimeDefault
+
+  - it: retains uid and gid 1000 for the preseed init container outside OpenShift
+    template: templates/db-init-job.yaml
+    set:
+      isOpenshift: false
+      ingress:
+        enabled: false
+      dbManagement:
+        initialize: true
+        upgrade:
+          enable: false
+      kasmConfig:
+        generatePreseed: true
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: prepare-db-preseed
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.runAsGroup
+          value: 1000
+
   # guac, rdp-gateway, and rdp-https-gateway used to be three separate single-container
   # (plus an nginx sidecar) workloads, each asserted separately at containers[0]/[1].
   # They are now four containers (nginx, guac, rdp-gateway, rdp-https-gateway, in that
