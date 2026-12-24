@@ -41,17 +41,7 @@ spec:
         - name: prepare-db-preseed
           image: {{ $constants.api.image }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
-          securityContext:
-            runAsUser: 1000
-            runAsGroup: 1000
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            runAsNonRoot: true
-            capabilities:
-              drop:
-                - ALL
-            seccompProfile:
-              type: RuntimeDefault
+          {{- include "kasm.securityContext" (list . 1000 "container" (dict "readOnlyRootFilesystem" true)) | nindent 10 }}
           command:
             - /bin/bash
             - -c
