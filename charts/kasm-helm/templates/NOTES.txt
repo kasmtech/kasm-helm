@@ -7,6 +7,13 @@ APP VERSION: {{ .Chart.AppVersion }}
 
 ** Please be patient while the chart is being deployed **
 
+{{- if and .Values.isOpenshift (eq (include "kasm.nginxResolver" .) "127.0.0.11") }}
+
+WARNING: OpenShift cluster DNS could not be auto-detected. Set nginxResolver to the
+ClusterIP returned by:
+  oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}'
+{{- end }}
+
 To log into your Kasm deployment use the information below:
 
 Kasm URL:                                   https://{{ .Values.publicAddr }}
