@@ -1,8 +1,31 @@
 {{/*
 Kasm Trusted CA Bundle ConfigMap Template
 */}}
-{{- if and .Values.trustedCaBundle.enabled (not .Values.trustedCaBundle.caCerts) (not .Values.trustedCaBundle.configMapName) }}
+{{- if and .Values.trustedCaBundle.openshiftInject (not .Values.isOpenshift) }}
+{{- fail "trustedCaBundle.openshiftInject requires isOpenshift=true" }}
+{{- end }}
+{{- if and .Values.trustedCaBundle.openshiftInject (not .Values.trustedCaBundle.enabled) }}
+{{- fail "trustedCaBundle.openshiftInject requires trustedCaBundle.enabled=true" }}
+{{- end }}
+{{- if and .Values.trustedCaBundle.openshiftInject (or .Values.trustedCaBundle.caCerts .Values.trustedCaBundle.configMapName) }}
+{{- fail "trustedCaBundle.openshiftInject cannot be combined with trustedCaBundle.caCerts or trustedCaBundle.configMapName" }}
+{{- end }}
+{{- if and .Values.serviceCa.enabled (not .Values.isOpenshift) }}
+{{- fail "serviceCa.enabled requires isOpenshift=true" }}
+{{- end }}
+{{- if and .Values.serviceCa.enabled .Values.route.enabled (eq (.Values.route.tls.termination | default "edge") "edge") }}
+{{- fail "serviceCa.enabled cannot be used with edge Route termination; use reencrypt termination with route.backendProtocol=https" }}
+{{- end }}
+{{- if and .Values.trustedCaBundle.enabled (not .Values.trustedCaBundle.openshiftInject) (not .Values.trustedCaBundle.caCerts) (not .Values.trustedCaBundle.configMapName) }}
 {{- fail "trustedCaBundle.configMapName must be set when trustedCaBundle.enabled is true and trustedCaBundle.caCerts is empty" }}
+{{- end }}
+{{- if and .Values.trustedCaBundle.enabled .Values.trustedCaBundle.openshiftInject }}
+{{- $metadataContext := deepCopy . }}
+{{- $_ := set $metadataContext.Values "labels" (merge (dict "config.openshift.io/inject-trusted-cabundle" "true") ($metadataContext.Values.labels | default dict)) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  {{- include "kasm.metadata" (dict "context" $metadataContext "component" "caBundleCert" "resource" "configMap" "include" "all") | indent 2 }}
 {{- end }}
 {{- if and .Values.trustedCaBundle.enabled .Values.trustedCaBundle.caCerts }}
 apiVersion: v1
@@ -18,7 +41,7 @@ data:
 {{ $pemData | indent 4 }}
   {{- end }}
 {{- end -}}
-{{- if and .Values.trustedCaBundle.enabled }}
+{{- if .Values.trustedCaBundle.enabled }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -31,6 +54,22 @@ data:
 
     echo "[ca-trust] Starting CA trust init"
     echo "[ca-trust] Running as: $(id)"
+
+    {{- if .Values.trustedCaBundle.openshiftInject }}
+    bundle=/usr/local/share/ca-certificates/ca-bundle.crt
+    wait_seconds=120
+    echo "[ca-trust] Waiting up to ${wait_seconds}s for OpenShift to inject ${bundle}"
+    elapsed=0
+    until [ -s "${bundle}" ]; do
+      if [ "${elapsed}" -ge "${wait_seconds}" ]; then
+        echo "[ca-trust] ERROR: OpenShift trusted CA bundle was not injected within ${wait_seconds}s."
+        exit 1
+      fi
+      sleep 2
+      elapsed=$((elapsed + 2))
+    done
+    echo "[ca-trust] OpenShift trusted CA bundle is available."
+    {{- end }}
 
     if ! command -v update-ca-certificates >/dev/null 2>&1; then
       echo "[ca-trust] ERROR: update-ca-certificates not found in image."
@@ -56,4 +95,11 @@ data:
     update-ca-certificates
 
     echo "[ca-trust] Done."
+{{- end }}
+{{- if .Values.serviceCa.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  {{- include "kasm.metadata" (dict "context" . "component" "service-ca" "resource" "configMap" "include" "all" "extraAnnotations" (dict "service.beta.openshift.io/inject-cabundle" "true")) | indent 2 }}
 {{- end }}

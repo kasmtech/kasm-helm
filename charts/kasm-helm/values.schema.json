@@ -52,6 +52,12 @@
           "title": "enabled",
           "type": "boolean"
         },
+        "openshiftInject": {
+          "default": false,
+          "description": "Ask OpenShift's Cluster Network Operator to inject the cluster trust bundle. Requires enabled=true and isOpenshift=true; cannot be combined with configMapName or caCerts.",
+          "title": "openshiftInject",
+          "type": "boolean"
+        },
         "configMapName": {
           "default": "",
           "description": "The name of the Kubernetes configmap where the CA bundle is stored.",
@@ -68,8 +74,26 @@
       },
       "required": [
         "enabled",
+        "openshiftInject",
         "configMapName",
         "caCerts"
+      ]
+    },
+    "serviceCa": {
+      "additionalProperties": false,
+      "description": "Configure OpenShift service-ca certificates for the zone-scoped Kasm Proxy Services. The generated serving certificate replaces certificate.secretName only for proxy pods.",
+      "title": "serviceCa",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Enable OpenShift service-ca serving certificates for every proxy zone and inject the service CA into a separate ConfigMap.",
+          "title": "enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
       ]
     },
     "extraAnnotations": {

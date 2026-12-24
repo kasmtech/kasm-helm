@@ -224,6 +224,10 @@ trustedCaBundle:
   # trustedCaBundle.enabled -- Set to true to enable the trusted CA bundle configuration
   #
   enabled: false
+  # -- Ask OpenShift's Cluster Network Operator to inject the cluster trust bundle.
+  # Requires `enabled=true` and `isOpenshift=true`; cannot be combined with
+  # `configMapName` or `caCerts`.
+  openshiftInject: false
   # trustedCaBundle.configmapName -- The name of the Kubernetes configmap where the CA bundle is stored.
   # If you are populating the trustedCaBundle.caCerts field, you can leave this blank, if you pre-created
   # the configmap, you MUST provide the name here.
@@ -243,6 +247,16 @@ trustedCaBundle:
   #   -----BEGIN CERTIFICATE-----
   #   [...]
   #   -----END CERTIFICATE-----
+
+# -- Configure OpenShift service-ca certificates for the zone-scoped Kasm Proxy
+# Services. The generated serving certificate replaces `certificate.secretName`
+# only for proxy pods. Requires `isOpenshift=true`; an enabled Route must use
+# reencrypt TLS with an HTTPS backend. OpenShift routers automatically trust these
+# infrastructure-generated certificates when `destinationCACertificate` is omitted.
+serviceCa:
+  # -- Enable OpenShift service-ca serving certificates for every proxy zone and
+  # inject the service CA into a separate ConfigMap.
+  enabled: false
 
 # kasmSecrets -- Use this to create custom Kasm Password secret, or to reference an existing one. If this is left blank
 # then Helm will automatically generate random passwords and store them as `<Release-Name>-secrets` in your deployment
